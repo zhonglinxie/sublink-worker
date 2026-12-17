@@ -35,14 +35,15 @@ function clashDocument(input) {
     } catch { return null; }
 }
 async function sourceConfig(input) {
-    let content = input.trim(), userinfo;
+    let content = input.trim(), userinfo, preserveServiceRules = false;
     if (/^https?:\/\/\S+$/.test(content)) {
         const result = await fetchSubscriptionWithFormat(content, 'mihomo');
         if (!result) throw new ServiceError('源订阅暂时无法读取，请稍后重试', 502);
         content = result.content; userinfo = result.subscriptionUserinfo;
+        preserveServiceRules = result.preserveServiceRules;
     }
     const original = clashDocument(content);
-    if (original) return { config: original, userinfo, preserved: true };
+    if (original) return { config: original, userinfo, preserved: true, preserveServiceRules };
     const builder = new ClashConfigBuilder(content, [], [], undefined, 'zh-CN', 'mihomo');
     builder.inlineSubscriptions = true;
     const templates = [], apply = builder.applyConfigOverrides.bind(builder);
@@ -77,7 +78,11 @@ export async function renderProfile(profile) {
         if (Array.isArray(group.proxies)) group.proxies = group.proxies.filter(name => !excluded.has(name));
         if (Array.isArray(group.proxies) && !group.proxies.length && !group.use?.length && !group['include-all'] && !group['include-all-providers']) throw new ServiceError('排除节点后原分组为空：' + group.name + '。请保留至少一个节点', 400);
     }
-    const extraRules = serviceRules(profile.groups);
+    // A complete source can own routing for its existing groups. New groups still need bindings.
+    const serviceGroups = source.preserveServiceRules && originalRules.length
+        ? profile.groups.filter(group => !originalGroups.some(original => original.name === group.name))
+        : profile.groups;
+    const extraRules = serviceRules(serviceGroups);
     if (source.preserved && originalRules.length) {
         // Preserve protective rules and every original rule's relative order while making new service policies effective.
         const protective = new Set(['DIRECT', 'REJECT', ...originalGroups.filter(group => group.proxies?.length && group.proxies.every(name => ['DIRECT', 'REJECT'].includes(name))).map(group => group.name)]);

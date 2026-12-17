@@ -20,6 +20,28 @@ const original = {
 const profile = extra => ({ code: 'test', name: 'test', input: yaml.dump(original), enabled: true, excluded: [], groups: [], ...extra });
 describe('managed subscriptions preserve the original configuration', () => {
     afterEach(() => vi.unstubAllGlobals());
+    it('lets a remote source preserve its service rules without losing new bindings', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(yaml.dump(original), {
+            headers: { 'X-Sublink-Service-Rules': 'preserve', 'subscription-userinfo': 'total=100' }
+        })));
+        const existing = { name: '🤖 AI服务', type: 'select', nodes: ['US'], service: 'ai' };
+        const remote = profile({ input: 'https://source.example/config', groups: [existing] });
+        const result = await renderProfile(remote);
+        expect(result.config).toEqual(original);
+        expect(result.userinfo).toBe('total=100');
+        const added = { name: 'New', type: 'select', nodes: ['JP'], service: 'hyperliquid' };
+        const updated = await renderProfile({ ...remote, groups: [existing, added] });
+        expect(updated.config.rules).toContain('DOMAIN-SUFFIX,hyperliquid.xyz,New');
+        expect(updated.config.rules.filter(rule => !rule.endsWith(',New'))).toEqual(original.rules);
+    });
+    it('keeps service bindings by default for remote sources', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(yaml.dump(original))));
+        const result = await renderProfile(profile({
+            input: 'https://source.example/config',
+            groups: [{ name: '🤖 AI服务', type: 'select', nodes: ['US'], service: 'ai' }]
+        }));
+        expect(result.config.rules).toContain('DOMAIN-SUFFIX,chatgpt.com,🤖 AI服务');
+    });
     it('leaves all original fields and their group/rule order intact without edits', async () => {
         const result = await renderProfile(profile());
         expect(result.config).toEqual(original);

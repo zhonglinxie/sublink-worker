@@ -149,7 +149,7 @@ export async function fetchSubscription(url, userAgent) {
  * Fetch subscription content and detect its format without parsing
  * @param {string} url - The subscription URL to fetch
  * @param {string} userAgent - Optional User-Agent header
- * @returns {Promise<{content: string, format: 'clash'|'singbox'|'surge'|'unknown', url: string, subscriptionUserinfo?: string}|null>}
+ * @returns {Promise<{content: string, format: 'clash'|'singbox'|'surge'|'unknown', url: string, subscriptionUserinfo?: string, preserveServiceRules: boolean}|null>}
  */
 export async function fetchSubscriptionWithFormat(url, userAgent) {
     try {
@@ -170,7 +170,8 @@ export async function fetchSubscriptionWithFormat(url, userAgent) {
 
         const subscriptionUserinfo = response.headers.get('subscription-userinfo') || undefined;
 
-        return { content, format, url, subscriptionUserinfo };
+        const preserveServiceRules = response.headers.get('x-sublink-service-rules') === 'preserve';
+        return { content, format, url, subscriptionUserinfo, preserveServiceRules };
     } catch (error) {
         console.error('Error fetching subscription:', error);
         return null;
